@@ -6,6 +6,8 @@
 <title>James Weight Tracker</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-adapter-date-fns/3.0.0/chartjs-adapter-date-fns.bundle.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
 :root {
   --bg: #0f1117;
@@ -24,10 +26,22 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; b
 .header { padding:24px 32px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; }
 .header h1 { font-size:24px; font-weight:700; }
 .header h1 span { color:var(--accent); }
+.header-controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .period-buttons { display:flex; gap:8px; flex-wrap:wrap; }
 .period-btn { padding:8px 16px; border:1px solid var(--border); background:transparent; color:var(--muted); border-radius:8px; cursor:pointer; font-size:13px; transition:all .2s; }
 .period-btn:hover { border-color:var(--accent); color:var(--text); }
 .period-btn.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+
+.action-btn { padding:8px 16px; border:none; border-radius:8px; cursor:pointer; font-size:13px; font-weight:600; transition:all .2s; display:inline-flex; align-items:center; gap:6px; }
+.btn-primary { background:var(--accent); color:#fff; }
+.btn-primary:hover { background:#2563eb; }
+.btn-secondary { background:var(--card); color:var(--text); border:1px solid var(--border); }
+.btn-secondary:hover { border-color:var(--accent); }
+.btn-success { background:var(--green); color:#fff; }
+.btn-success:hover { background:#16a34a; }
+.btn-danger { background:var(--red); color:#fff; font-size:12px; padding:4px 10px; }
+.btn-danger:hover { background:#dc2626; }
+
 .stats-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:16px; padding:24px 32px; }
 .stat-card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; }
 .stat-label { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px; }
@@ -44,12 +58,51 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; b
 .prediction-card { background:linear-gradient(135deg, #1e3a5f 0%, #1a1d27 100%); border:1px solid #2563eb33; border-radius:12px; padding:24px; margin:0 32px 24px; }
 .prediction-card h2 { font-size:18px; margin-bottom:16px; color:var(--accent); }
 .prediction-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:20px; }
-.pred-item { }
 .pred-label { font-size:12px; color:var(--muted); text-transform:uppercase; }
 .pred-value { font-size:22px; font-weight:700; margin-top:4px; }
 .pred-detail { font-size:13px; color:var(--muted); margin-top:4px; }
 .locked-notice { background:var(--card); border:1px solid var(--orange); border-radius:12px; padding:16px 24px; margin:0 32px 24px; font-size:13px; color:var(--orange); }
 .footer { text-align:center; padding:24px; color:var(--muted); font-size:12px; border-top:1px solid var(--border); }
+
+/* Modal */
+.modal-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.7); z-index:1000; justify-content:center; align-items:flex-start; padding:40px 16px; overflow-y:auto; }
+.modal-overlay.active { display:flex; }
+.modal { background:var(--card); border:1px solid var(--border); border-radius:16px; width:100%; max-width:800px; padding:32px; }
+.modal h2 { font-size:20px; margin-bottom:8px; }
+.modal-subtitle { color:var(--muted); font-size:13px; margin-bottom:24px; }
+
+/* Upload zone */
+.upload-zone { border:2px dashed var(--border); border-radius:12px; padding:40px; text-align:center; cursor:pointer; transition:all .2s; margin-bottom:24px; }
+.upload-zone:hover, .upload-zone.dragover { border-color:var(--accent); background:#3b82f610; }
+.upload-zone p { color:var(--muted); font-size:14px; margin-top:8px; }
+.upload-zone .upload-icon { font-size:40px; margin-bottom:8px; }
+
+/* OCR status */
+.ocr-status { padding:16px; border-radius:8px; margin-bottom:16px; font-size:13px; display:none; }
+.ocr-status.processing { display:block; background:#3b82f620; border:1px solid #3b82f640; color:var(--accent); }
+.ocr-status.done { display:block; background:#22c55e20; border:1px solid #22c55e40; color:var(--green); }
+.ocr-status.error { display:block; background:#ef444420; border:1px solid #ef444440; color:var(--red); }
+
+/* Form */
+.form-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.form-group { display:flex; flex-direction:column; gap:4px; }
+.form-group.full-width { grid-column: 1 / -1; }
+.form-group label { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:0.5px; }
+.form-group input { background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 12px; color:var(--text); font-size:14px; outline:none; transition:border-color .2s; }
+.form-group input:focus { border-color:var(--accent); }
+.form-group input::placeholder { color:#4a4d5a; }
+.form-actions { display:flex; gap:12px; margin-top:24px; justify-content:flex-end; }
+
+/* Data management */
+.data-table-wrap { max-height:400px; overflow-y:auto; margin-top:16px; border-radius:8px; border:1px solid var(--border); }
+.data-table { width:100%; border-collapse:collapse; font-size:13px; }
+.data-table th { position:sticky; top:0; background:var(--bg); padding:10px 12px; text-align:left; color:var(--muted); text-transform:uppercase; font-size:11px; letter-spacing:0.5px; border-bottom:1px solid var(--border); }
+.data-table td { padding:8px 12px; border-bottom:1px solid var(--border); }
+.data-table tr:hover td { background:#ffffff06; }
+
+/* PDF preview */
+.pdf-preview { max-width:100%; max-height:300px; border-radius:8px; margin-bottom:16px; display:none; border:1px solid var(--border); }
+
 @media (max-width:768px) {
   .charts-grid { grid-template-columns:1fr; }
   .header { padding:16px; }
@@ -57,37 +110,164 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; b
   .charts-grid { padding:0 16px 16px; }
   .prediction-card { margin:0 16px 16px; }
   .locked-notice { margin:0 16px 16px; }
+  .form-grid { grid-template-columns:1fr; }
+  .modal { padding:20px; }
 }
 </style>
 </head>
 <body>
 <div class="header">
   <h1>James <span>Weight Tracker</span></h1>
-  <div class="period-buttons">
-    <button class="period-btn" data-days="7">7 Days</button>
-    <button class="period-btn" data-days="14">14 Days</button>
-    <button class="period-btn" data-days="30">30 Days</button>
-    <button class="period-btn" data-days="365">365 Days</button>
-    <button class="period-btn active" data-days="all">Since March 2025</button>
+  <div class="header-controls">
+    <div class="period-buttons">
+      <button class="period-btn" data-days="7">7 Days</button>
+      <button class="period-btn" data-days="14">14 Days</button>
+      <button class="period-btn" data-days="30">30 Days</button>
+      <button class="period-btn" data-days="365">365 Days</button>
+      <button class="period-btn active" data-days="all">Since March 2025</button>
+    </div>
+    <button class="action-btn btn-primary" onclick="openAddModal()">+ Add Weigh-In</button>
+    <button class="action-btn btn-secondary" onclick="openManageModal()">Manage Data</button>
   </div>
 </div>
 
 <div class="stats-row" id="statsRow"></div>
-
 <div class="prediction-card" id="predictionCard"></div>
-
 <div id="lockedNotice" class="locked-notice" style="display:none"></div>
-
 <div class="charts-grid" id="chartsGrid"></div>
 
 <div class="footer">
   Last updated: <span id="lastUpdated">—</span> · BodyAnalyse Weight Tracker · Data from <span id="dataCount">0</span> weigh-ins
 </div>
 
+<!-- ADD WEIGH-IN MODAL -->
+<div class="modal-overlay" id="addModal">
+  <div class="modal">
+    <h2>Add Weigh-In</h2>
+    <p class="modal-subtitle">Upload a BodyAnalyse PDF or enter values manually. OCR will try to extract data from the PDF automatically.</p>
+
+    <div class="upload-zone" id="uploadZone" onclick="document.getElementById('pdfInput').click()">
+      <div class="upload-icon">📄</div>
+      <strong>Drop PDF here or click to upload</strong>
+      <p>BodyAnalyse body composition report (.pdf)</p>
+      <input type="file" id="pdfInput" accept=".pdf" style="display:none" onchange="handlePDFUpload(event)">
+    </div>
+
+    <canvas id="pdfCanvas" class="pdf-preview"></canvas>
+    <div class="ocr-status" id="ocrStatus"></div>
+
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Date *</label>
+        <input type="date" id="f_date" required>
+      </div>
+      <div class="form-group">
+        <label>Time</label>
+        <input type="time" id="f_time" value="07:00">
+      </div>
+      <div class="form-group">
+        <label>Weight (kg) *</label>
+        <input type="number" step="0.1" id="f_weight_kg" placeholder="e.g. 99.5">
+      </div>
+      <div class="form-group">
+        <label>Body Fat (kg)</label>
+        <input type="number" step="0.1" id="f_body_fat_kg" placeholder="e.g. 36.0">
+      </div>
+      <div class="form-group">
+        <label>Body Fat (%)</label>
+        <input type="number" step="0.1" id="f_body_fat_pct" placeholder="e.g. 36.5">
+      </div>
+      <div class="form-group">
+        <label>Fat-Free Weight (kg)</label>
+        <input type="number" step="0.1" id="f_fat_free_weight_kg" placeholder="e.g. 64.0">
+      </div>
+      <div class="form-group">
+        <label>Skeletal Muscle (kg)</label>
+        <input type="number" step="0.1" id="f_skeletal_muscle_kg" placeholder="e.g. 36.0">
+      </div>
+      <div class="form-group">
+        <label>Moisture Content (kg)</label>
+        <input type="number" step="0.1" id="f_moisture_content_kg" placeholder="e.g. 47.0">
+      </div>
+      <div class="form-group">
+        <label>Protein (kg)</label>
+        <input type="number" step="0.1" id="f_protein_kg" placeholder="e.g. 12.5">
+      </div>
+      <div class="form-group">
+        <label>Inorganic Salt (kg)</label>
+        <input type="number" step="0.1" id="f_inorganic_salt_kg" placeholder="e.g. 4.4">
+      </div>
+      <div class="form-group">
+        <label>BMI</label>
+        <input type="number" step="0.1" id="f_bmi" placeholder="e.g. 35.0">
+      </div>
+      <div class="form-group">
+        <label>Waist-Hip Fat Ratio</label>
+        <input type="number" step="0.01" id="f_waist_hip_fat_ratio" placeholder="e.g. 1.0">
+      </div>
+      <div class="form-group">
+        <label>Subcutaneous Fat</label>
+        <input type="number" step="0.1" id="f_subcutaneous_fat" placeholder="e.g. 33.0">
+      </div>
+      <div class="form-group">
+        <label>Visceral Fat Index</label>
+        <input type="number" step="1" id="f_visceral_fat_index" placeholder="e.g. 13">
+      </div>
+      <div class="form-group">
+        <label>Basal Metabolism (kcal)</label>
+        <input type="number" step="1" id="f_basic_metabolism_kcal" placeholder="e.g. 1750">
+      </div>
+      <div class="form-group">
+        <label>Health Score (pts)</label>
+        <input type="number" step="1" id="f_healthy_assessment_points" placeholder="e.g. 65">
+      </div>
+      <div class="form-group">
+        <label>Body Age (yrs)</label>
+        <input type="number" step="1" id="f_body_age" placeholder="e.g. 40">
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button class="action-btn btn-secondary" onclick="closeModal('addModal')">Cancel</button>
+      <button class="action-btn btn-success" onclick="saveEntry()">Save Weigh-In</button>
+    </div>
+  </div>
+</div>
+
+<!-- MANAGE DATA MODAL -->
+<div class="modal-overlay" id="manageModal">
+  <div class="modal">
+    <h2>Manage Data</h2>
+    <p class="modal-subtitle">View, export, or delete weigh-in entries. Data is saved in your browser.</p>
+
+    <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
+      <button class="action-btn btn-primary" onclick="exportJSON()">Export JSON</button>
+      <button class="action-btn btn-secondary" onclick="importJSON()">Import JSON</button>
+      <input type="file" id="jsonImport" accept=".json" style="display:none" onchange="handleJSONImport(event)">
+    </div>
+
+    <div class="data-table-wrap">
+      <table class="data-table" id="dataTable">
+        <thead>
+          <tr><th>Date</th><th>Weight</th><th>Body Fat %</th><th>Muscle</th><th>BMI</th><th>Health</th><th></th></tr>
+        </thead>
+        <tbody id="dataTableBody"></tbody>
+      </table>
+    </div>
+
+    <div class="form-actions">
+      <button class="action-btn btn-secondary" onclick="closeModal('manageModal')">Close</button>
+    </div>
+  </div>
+</div>
+
 <script>
+// ===== CONFIGURATION =====
 let allData = [];
 let charts = {};
 let currentPeriod = 'all';
+
+const EMBEDDED_DATA = [{"date":"2025-12-02","time":"06:47","source_file":"测试报告 3.pdf","weight_kg":101.2,"body_fat_kg":37.0,"fat_free_weight_kg":64.1,"moisture_content_kg":47.0,"protein_kg":12.7,"inorganic_salt_kg":4.4,"skeletal_muscle_kg":36.4,"bmi":35.3,"body_fat_pct":36.5,"waist_hip_fat_ratio":1.0,"subcutaneous_fat":33.0,"visceral_fat_index":13,"basic_metabolism_kcal":1754,"healthy_assessment_points":63,"body_age":40,"target_weight_kg":62.8},{"date":"2025-12-11","time":"06:58","source_file":"测试报告 4.pdf","weight_kg":99.3,"body_fat_kg":36.8,"fat_free_weight_kg":62.5,"moisture_content_kg":45.8,"protein_kg":12.4,"inorganic_salt_kg":4.3,"skeletal_muscle_kg":35.4,"bmi":34.7,"body_fat_pct":37.0,"waist_hip_fat_ratio":1.0,"subcutaneous_fat":33.4,"visceral_fat_index":13,"basic_metabolism_kcal":1720,"healthy_assessment_points":62,"body_age":40,"target_weight_kg":62.8},{"date":"2025-12-13","time":"08:43","source_file":"测试报告 5.pdf","weight_kg":98.9,"body_fat_kg":36.9,"fat_free_weight_kg":62.0,"moisture_content_kg":45.4,"protein_kg":12.3,"inorganic_salt_kg":4.3,"skeletal_muscle_kg":35.1,"bmi":34.6,"body_fat_pct":37.3,"waist_hip_fat_ratio":1.0,"subcutaneous_fat":33.6,"visceral_fat_index":13,"basic_metabolism_kcal":1709,"healthy_assessment_points":61,"body_age":40,"target_weight_kg":62.8},{"date":"2025-12-15","time":"08:37","source_file":"15DEC25.pdf","weight_kg":99.6,"body_fat_kg":34.5,"fat_free_weight_kg":65.1,"moisture_content_kg":47.7,"protein_kg":12.9,"inorganic_salt_kg":4.5,"skeletal_muscle_kg":37.1,"bmi":34.8,"body_fat_pct":34.6,"waist_hip_fat_ratio":1.0,"subcutaneous_fat":31.0,"visceral_fat_index":13,"basic_metabolism_kcal":1776,"healthy_assessment_points":67,"body_age":40,"target_weight_kg":62.8},{"date":"2026-01-03","time":"09:19","source_file":"测试报告 6.pdf","weight_kg":99.9,"body_fat_kg":37.9,"fat_free_weight_kg":62.0,"moisture_content_kg":45.4,"protein_kg":12.3,"inorganic_salt_kg":4.3,"skeletal_muscle_kg":35.0,"bmi":34.9,"body_fat_pct":37.9,"waist_hip_fat_ratio":1.0,"subcutaneous_fat":34.0,"visceral_fat_index":14,"basic_metabolism_kcal":1709,"healthy_assessment_points":60,"body_age":40,"target_weight_kg":62.8},{"date":"2026-01-10","time":"08:55","source_file":"测试报告 7.pdf","weight_kg":100.5,"body_fat_kg":35.9,"fat_free_weight_kg":64.6,"moisture_content_kg":47.4,"protein_kg":12.8,"inorganic_salt_kg":4.4,"skeletal_muscle_kg":36.7,"bmi":35.1,"body_fat_pct":35.7,"waist_hip_fat_ratio":1.0,"subcutaneous_fat":32.1,"visceral_fat_index":13,"basic_metabolism_kcal":1765,"healthy_assessment_points":65,"body_age":40,"target_weight_kg":62.8}];
 
 const METRIC_CONFIG = {
   weight_kg: { label: 'Weight', unit: 'kg', color: '#3b82f6', priority: 1 },
@@ -108,24 +288,318 @@ const METRIC_CONFIG = {
 
 const TARGET_WEIGHT = 80;
 const DIET_START = new Date('2025-03-01');
+const STORAGE_KEY = 'james_weight_data';
 
-async function loadData() {
+// ===== DATA PERSISTENCE =====
+function getStoredData() {
   try {
-    // Try fetching external file first (works when weight_data.json is available)
-    const resp = await fetch('weight_data.json?t=' + Date.now());
-    if (resp.ok) {
-      allData = await resp.json();
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return stored ? JSON.parse(stored) : [];
+  } catch(e) { return []; }
+}
+
+function saveToStorage(data) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch(e) { console.error('Storage save failed:', e); }
+}
+
+function mergeData() {
+  const stored = getStoredData();
+  const merged = [...EMBEDDED_DATA];
+  // Add stored entries that aren't already in embedded data (by date)
+  const embeddedDates = new Set(EMBEDDED_DATA.map(d => d.date));
+  stored.forEach(entry => {
+    if (!embeddedDates.has(entry.date)) {
+      merged.push(entry);
     } else {
-      throw new Error('Fetch failed');
+      // If stored version exists for an embedded date, use stored (might have edits)
+      const idx = merged.findIndex(d => d.date === entry.date);
+      if (idx >= 0) merged[idx] = entry;
     }
-  } catch (e) {
-    // Fallback to embedded data
-    allData = [{"date":"2025-12-02","time":"06:47","source_file":"测试报告 3.pdf","weight_kg":101.2,"body_fat_kg":37.0,"fat_free_weight_kg":64.1,"moisture_content_kg":47.0,"protein_kg":12.7,"inorganic_salt_kg":4.4,"skeletal_muscle_kg":36.4,"bmi":35.3,"body_fat_pct":36.5,"waist_hip_fat_ratio":1.0,"subcutaneous_fat":33.0,"visceral_fat_index":13,"basic_metabolism_kcal":1754,"healthy_assessment_points":63,"body_age":40,"target_weight_kg":62.8},{"date":"2025-12-11","time":"06:58","source_file":"测试报告 4.pdf","weight_kg":99.3,"body_fat_kg":36.8,"fat_free_weight_kg":62.5,"moisture_content_kg":45.8,"protein_kg":12.4,"inorganic_salt_kg":4.3,"skeletal_muscle_kg":35.4,"bmi":34.7,"body_fat_pct":37.0,"waist_hip_fat_ratio":1.0,"subcutaneous_fat":33.4,"visceral_fat_index":13,"basic_metabolism_kcal":1720,"healthy_assessment_points":62,"body_age":40,"target_weight_kg":62.8},{"date":"2025-12-13","time":"08:43","source_file":"测试报告 5.pdf","weight_kg":98.9,"body_fat_kg":36.9,"fat_free_weight_kg":62.0,"moisture_content_kg":45.4,"protein_kg":12.3,"inorganic_salt_kg":4.3,"skeletal_muscle_kg":35.1,"bmi":34.6,"body_fat_pct":37.3,"waist_hip_fat_ratio":1.0,"subcutaneous_fat":33.6,"visceral_fat_index":13,"basic_metabolism_kcal":1709,"healthy_assessment_points":61,"body_age":40,"target_weight_kg":62.8},{"date":"2025-12-15","time":"08:37","source_file":"15DEC25.pdf","weight_kg":99.6,"body_fat_kg":34.5,"fat_free_weight_kg":65.1,"moisture_content_kg":47.7,"protein_kg":12.9,"inorganic_salt_kg":4.5,"skeletal_muscle_kg":37.1,"bmi":34.8,"body_fat_pct":34.6,"waist_hip_fat_ratio":1.0,"subcutaneous_fat":31.0,"visceral_fat_index":13,"basic_metabolism_kcal":1776,"healthy_assessment_points":67,"body_age":40,"target_weight_kg":62.8},{"date":"2026-01-03","time":"09:19","source_file":"测试报告 6.pdf","weight_kg":99.9,"body_fat_kg":37.9,"fat_free_weight_kg":62.0,"moisture_content_kg":45.4,"protein_kg":12.3,"inorganic_salt_kg":4.3,"skeletal_muscle_kg":35.0,"bmi":34.9,"body_fat_pct":37.9,"waist_hip_fat_ratio":1.0,"subcutaneous_fat":34.0,"visceral_fat_index":14,"basic_metabolism_kcal":1709,"healthy_assessment_points":60,"body_age":40,"target_weight_kg":62.8},{"date":"2026-01-10","time":"08:55","source_file":"测试报告 7.pdf","weight_kg":100.5,"body_fat_kg":35.9,"fat_free_weight_kg":64.6,"moisture_content_kg":47.4,"protein_kg":12.8,"inorganic_salt_kg":4.4,"skeletal_muscle_kg":36.7,"bmi":35.1,"body_fat_pct":35.7,"waist_hip_fat_ratio":1.0,"subcutaneous_fat":32.1,"visceral_fat_index":13,"basic_metabolism_kcal":1765,"healthy_assessment_points":65,"body_age":40,"target_weight_kg":62.8}];
-  }
-  allData.sort((a, b) => a.date.localeCompare(b.date));
+  });
+  return merged.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// ===== DATA LOADING =====
+async function loadData() {
+  allData = mergeData();
   renderAll();
 }
 
+// ===== PDF UPLOAD & OCR =====
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// Drag and drop
+const uploadZone = document.getElementById('uploadZone');
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('dragover');
+  if (e.dataTransfer.files.length && e.dataTransfer.files[0].type === 'application/pdf') {
+    processPDF(e.dataTransfer.files[0]);
+  }
+});
+
+function handlePDFUpload(e) {
+  if (e.target.files.length) processPDF(e.target.files[0]);
+}
+
+async function processPDF(file) {
+  const status = document.getElementById('ocrStatus');
+  const canvas = document.getElementById('pdfCanvas');
+
+  status.className = 'ocr-status processing';
+  status.textContent = '⏳ Loading PDF and running OCR... This may take 30-60 seconds.';
+
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    const page = await pdf.getPage(1);
+
+    // Render at high resolution for OCR
+    const scale = 3;
+    const viewport = page.getViewport({ scale });
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    canvas.style.display = 'block';
+    canvas.style.maxHeight = '300px';
+    canvas.style.width = '100%';
+    canvas.style.objectFit = 'contain';
+
+    const ctx = canvas.getContext('2d');
+    await page.render({ canvasContext: ctx, viewport }).promise;
+
+    status.textContent = '⏳ PDF rendered. Running OCR text recognition...';
+
+    // Run Tesseract OCR
+    const result = await Tesseract.recognize(canvas, 'eng+chi_sim', {
+      logger: m => {
+        if (m.status === 'recognizing text') {
+          status.textContent = `⏳ OCR Progress: ${Math.round((m.progress || 0) * 100)}%`;
+        }
+      }
+    });
+
+    const ocrText = result.data.text;
+    console.log('OCR Text:', ocrText);
+
+    // Try to parse known fields from OCR text
+    const extracted = parseOCRText(ocrText);
+    let filledCount = 0;
+
+    // Fill form fields with extracted values
+    const fields = ['weight_kg','body_fat_kg','body_fat_pct','fat_free_weight_kg','skeletal_muscle_kg',
+      'moisture_content_kg','protein_kg','inorganic_salt_kg','bmi','waist_hip_fat_ratio',
+      'subcutaneous_fat','visceral_fat_index','basic_metabolism_kcal','healthy_assessment_points','body_age'];
+
+    fields.forEach(f => {
+      if (extracted[f] != null) {
+        document.getElementById('f_' + f).value = extracted[f];
+        filledCount++;
+      }
+    });
+
+    if (extracted.date) document.getElementById('f_date').value = extracted.date;
+    if (extracted.time) document.getElementById('f_time').value = extracted.time;
+
+    status.className = 'ocr-status done';
+    status.innerHTML = `✅ OCR complete — extracted <strong>${filledCount}</strong> of 15 fields. Please verify and fill any missing values below.`;
+
+  } catch(err) {
+    console.error('PDF/OCR error:', err);
+    status.className = 'ocr-status error';
+    status.textContent = '❌ Could not process PDF. Please enter values manually below.';
+  }
+}
+
+function parseOCRText(text) {
+  const result = {};
+  // Normalize text
+  const t = text.replace(/\n/g, ' ').replace(/\s+/g, ' ');
+
+  // Common patterns from BodyAnalyse reports
+  const patterns = [
+    { key: 'weight_kg', patterns: [/(?:weight|体重)[:\s]*(\d+\.?\d*)\s*kg/i, /(\d{2,3}\.\d)\s*kg/] },
+    { key: 'body_fat_kg', patterns: [/(?:body\s*fat|脂肪)[:\s]*(\d+\.?\d*)\s*kg/i] },
+    { key: 'body_fat_pct', patterns: [/(?:fat\s*%|体脂率|body\s*fat\s*%)[:\s]*(\d+\.?\d*)\s*%?/i] },
+    { key: 'fat_free_weight_kg', patterns: [/(?:fat.?free|去脂体重)[:\s]*(\d+\.?\d*)/i] },
+    { key: 'skeletal_muscle_kg', patterns: [/(?:skeletal\s*muscle|骨骼肌)[:\s]*(\d+\.?\d*)/i] },
+    { key: 'moisture_content_kg', patterns: [/(?:moisture|水分)[:\s]*(\d+\.?\d*)/i] },
+    { key: 'protein_kg', patterns: [/(?:protein|蛋白质)[:\s]*(\d+\.?\d*)/i] },
+    { key: 'inorganic_salt_kg', patterns: [/(?:inorganic|无机盐)[:\s]*(\d+\.?\d*)/i] },
+    { key: 'bmi', patterns: [/BMI[:\s]*(\d+\.?\d*)/i] },
+    { key: 'waist_hip_fat_ratio', patterns: [/(?:waist.?hip|腰臀脂肪比)[:\s]*(\d+\.?\d*)/i] },
+    { key: 'subcutaneous_fat', patterns: [/(?:subcutaneous|皮下脂肪)[:\s]*(\d+\.?\d*)/i] },
+    { key: 'visceral_fat_index', patterns: [/(?:visceral|内脏脂肪)[:\s]*(\d+)/i] },
+    { key: 'basic_metabolism_kcal', patterns: [/(?:basal|基础代谢|metabolism)[:\s]*(\d{3,4})/i] },
+    { key: 'healthy_assessment_points', patterns: [/(?:health|健康评估|score)[:\s]*(\d{2,3})\s*(?:分|pts|points)?/i] },
+    { key: 'body_age', patterns: [/(?:body\s*age|身体年龄)[:\s]*(\d{2,3})/i] },
+  ];
+
+  patterns.forEach(({ key, patterns: pats }) => {
+    for (const pat of pats) {
+      const m = t.match(pat);
+      if (m) {
+        result[key] = parseFloat(m[1]);
+        break;
+      }
+    }
+  });
+
+  // Try to extract date
+  const dateMatch = t.match(/(\d{4})[-.\/](\d{1,2})[-.\/](\d{1,2})/);
+  if (dateMatch) {
+    result.date = `${dateMatch[1]}-${dateMatch[2].padStart(2,'0')}-${dateMatch[3].padStart(2,'0')}`;
+  }
+
+  const timeMatch = t.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (timeMatch) {
+    result.time = `${timeMatch[1].padStart(2,'0')}:${timeMatch[2]}`;
+  }
+
+  return result;
+}
+
+// ===== FORM HANDLING =====
+function openAddModal() {
+  // Reset form
+  const fields = ['date','time','weight_kg','body_fat_kg','body_fat_pct','fat_free_weight_kg','skeletal_muscle_kg',
+    'moisture_content_kg','protein_kg','inorganic_salt_kg','bmi','waist_hip_fat_ratio',
+    'subcutaneous_fat','visceral_fat_index','basic_metabolism_kcal','healthy_assessment_points','body_age'];
+  fields.forEach(f => { const el = document.getElementById('f_' + f); if (el) el.value = ''; });
+
+  // Default date to today
+  document.getElementById('f_date').value = new Date().toISOString().split('T')[0];
+  document.getElementById('f_time').value = new Date().toTimeString().slice(0,5);
+
+  // Reset OCR state
+  document.getElementById('ocrStatus').className = 'ocr-status';
+  document.getElementById('ocrStatus').textContent = '';
+  document.getElementById('pdfCanvas').style.display = 'none';
+  document.getElementById('pdfInput').value = '';
+
+  document.getElementById('addModal').classList.add('active');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('active');
+}
+
+function saveEntry() {
+  const date = document.getElementById('f_date').value;
+  const weight = parseFloat(document.getElementById('f_weight_kg').value);
+
+  if (!date) { alert('Please enter a date.'); return; }
+  if (isNaN(weight)) { alert('Please enter at least a weight value.'); return; }
+
+  const entry = {
+    date: date,
+    time: document.getElementById('f_time').value || '',
+    source_file: 'manual_entry',
+    weight_kg: weight
+  };
+
+  // Add optional fields
+  const optFields = ['body_fat_kg','body_fat_pct','fat_free_weight_kg','skeletal_muscle_kg',
+    'moisture_content_kg','protein_kg','inorganic_salt_kg','bmi','waist_hip_fat_ratio',
+    'subcutaneous_fat','visceral_fat_index','basic_metabolism_kcal','healthy_assessment_points','body_age'];
+
+  optFields.forEach(f => {
+    const val = parseFloat(document.getElementById('f_' + f).value);
+    if (!isNaN(val)) entry[f] = val;
+  });
+
+  // Save to storage
+  const stored = getStoredData();
+  // Remove existing entry for same date if present
+  const filtered = stored.filter(d => d.date !== date);
+  filtered.push(entry);
+  saveToStorage(filtered);
+
+  // Reload
+  allData = mergeData();
+  renderAll();
+  closeModal('addModal');
+}
+
+// ===== DATA MANAGEMENT =====
+function openManageModal() {
+  const tbody = document.getElementById('dataTableBody');
+  tbody.innerHTML = allData.map((d, i) => `
+    <tr>
+      <td>${d.date}</td>
+      <td>${d.weight_kg} kg</td>
+      <td>${d.body_fat_pct != null ? d.body_fat_pct + '%' : '—'}</td>
+      <td>${d.skeletal_muscle_kg != null ? d.skeletal_muscle_kg + ' kg' : '—'}</td>
+      <td>${d.bmi != null ? d.bmi : '—'}</td>
+      <td>${d.healthy_assessment_points != null ? d.healthy_assessment_points : '—'}</td>
+      <td><button class="action-btn btn-danger" onclick="deleteEntry('${d.date}')">Delete</button></td>
+    </tr>
+  `).join('');
+  document.getElementById('manageModal').classList.add('active');
+}
+
+function deleteEntry(date) {
+  if (!confirm('Delete entry for ' + date + '?')) return;
+  // Remove from storage
+  const stored = getStoredData().filter(d => d.date !== date);
+  saveToStorage(stored);
+  // Also mark as removed from embedded if it was embedded
+  const removedKey = 'james_weight_removed';
+  let removed = [];
+  try { removed = JSON.parse(localStorage.getItem(removedKey) || '[]'); } catch(e) {}
+  if (!removed.includes(date)) removed.push(date);
+  localStorage.setItem(removedKey, JSON.stringify(removed));
+
+  allData = mergeDataWithRemovals();
+  renderAll();
+  openManageModal(); // refresh table
+}
+
+function mergeDataWithRemovals() {
+  let removed = [];
+  try { removed = JSON.parse(localStorage.getItem('james_weight_removed') || '[]'); } catch(e) {}
+  return mergeData().filter(d => !removed.includes(d.date));
+}
+
+function exportJSON() {
+  const blob = new Blob([JSON.stringify(allData, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'weight_data.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importJSON() {
+  document.getElementById('jsonImport').click();
+}
+
+function handleJSONImport(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    try {
+      const data = JSON.parse(ev.target.result);
+      if (!Array.isArray(data)) throw new Error('Not an array');
+      // Validate entries have date and weight
+      const valid = data.filter(d => d.date && d.weight_kg);
+      if (valid.length === 0) throw new Error('No valid entries');
+      saveToStorage(valid);
+      allData = mergeDataWithRemovals();
+      renderAll();
+      alert('Imported ' + valid.length + ' entries successfully!');
+      closeModal('manageModal');
+    } catch(err) {
+      alert('Invalid JSON file: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+}
+
+// ===== RENDERING (CHARTS, STATS, PREDICTIONS) =====
 function filterData(days) {
   if (days === 'all') return allData;
   const cutoff = new Date();
@@ -140,14 +614,6 @@ function renderAll() {
   renderPredictions();
   document.getElementById('lastUpdated').textContent = allData.length > 0 ? allData[allData.length - 1].date : '—';
   document.getElementById('dataCount').textContent = allData.length;
-
-  // Show notice about locked files
-  const lockedFiles = ['10JUL25','25AUG25','26AUG25','27AUG25','31AUG25','02SEP25','03SEP25','09SEP25','12SEP25','16SEP25','20SEP25','23SEP25','27SEP25','30SEP25','2nox25','测试报告','测试报告 2'];
-  if (lockedFiles.length > 0 && allData.length < 20) {
-    const notice = document.getElementById('lockedNotice');
-    notice.style.display = 'block';
-    notice.innerHTML = `⚠️ <strong>${lockedFiles.length} PDF files</strong> could not be read (filesystem locks). They will be processed automatically when accessible. Missing dates: Jul–Nov 2025.`;
-  }
 }
 
 function renderStats(data) {
@@ -169,26 +635,22 @@ function renderStats(data) {
 
   row.innerHTML = cards.map(c => {
     let changeHtml = '';
-    if (c.change !== null) {
+    if (c.change !== null && !isNaN(c.change)) {
       const dir = c.inverse ? (c.change < 0 ? 'positive' : c.change > 0 ? 'negative' : 'neutral') : (c.change > 0 ? 'positive' : c.change < 0 ? 'negative' : 'neutral');
       const arrow = c.change > 0 ? '↑' : c.change < 0 ? '↓' : '→';
       changeHtml = `<div class="stat-change ${dir}">${arrow} ${Math.abs(c.change).toFixed(1)} since last</div>`;
     }
-    return `<div class="stat-card"><div class="stat-label">${c.label}</div><div class="stat-value">${c.value}${c.unit ? '<small style="font-size:14px;color:var(--muted)"> ' + c.unit + '</small>' : ''}</div>${changeHtml}</div>`;
+    return `<div class="stat-card"><div class="stat-label">${c.label}</div><div class="stat-value">${c.value != null ? c.value : '—'}${c.unit ? '<small style="font-size:14px;color:var(--muted)"> ' + c.unit + '</small>' : ''}</div>${changeHtml}</div>`;
   }).join('');
 }
 
 function renderCharts(data) {
   const grid = document.getElementById('chartsGrid');
-  // Destroy old charts
   Object.values(charts).forEach(c => c.destroy());
   charts = {};
 
   if (data.length === 0) { grid.innerHTML = ''; return; }
 
-  const dates = data.map(d => d.date);
-
-  // Define chart groups
   const chartDefs = [
     { id: 'weightMain', title: 'Weight & Target', metrics: ['weight_kg'], target: TARGET_WEIGHT, fullWidth: true },
     { id: 'bodyComp', title: 'Body Composition', metrics: ['body_fat_kg', 'fat_free_weight_kg', 'skeletal_muscle_kg'] },
@@ -206,7 +668,7 @@ function renderCharts(data) {
     const ctx = document.getElementById('chart_' + cd.id).getContext('2d');
     const datasets = cd.metrics.filter(m => data.some(d => d[m] != null)).map(m => ({
       label: METRIC_CONFIG[m].label + (METRIC_CONFIG[m].unit ? ` (${METRIC_CONFIG[m].unit})` : ''),
-      data: data.map(d => ({ x: d.date, y: d[m] })),
+      data: data.filter(d => d[m] != null).map(d => ({ x: d.date, y: d[m] })),
       borderColor: METRIC_CONFIG[m].color,
       backgroundColor: METRIC_CONFIG[m].color + '20',
       borderWidth: 2,
@@ -228,7 +690,6 @@ function renderCharts(data) {
       });
     }
 
-    // Add prediction line to main weight chart
     if (cd.id === 'weightMain' && allData.length >= 2) {
       const pred = computePrediction();
       if (pred.predictedDate) {
@@ -236,16 +697,9 @@ function renderCharts(data) {
         const lastWeight = allData[allData.length - 1].weight_kg;
         datasets.push({
           label: 'Predicted Trend',
-          data: [
-            { x: lastDate, y: lastWeight },
-            { x: pred.predictedDate, y: TARGET_WEIGHT }
-          ],
-          borderColor: '#22c55e44',
-          borderWidth: 2,
-          borderDash: [4, 4],
-          pointRadius: 6,
-          pointBackgroundColor: ['transparent', '#22c55e'],
-          fill: false
+          data: [{ x: lastDate, y: lastWeight }, { x: pred.predictedDate, y: TARGET_WEIGHT }],
+          borderColor: '#22c55e44', borderWidth: 2, borderDash: [4, 4],
+          pointRadius: 6, pointBackgroundColor: ['transparent', '#22c55e'], fill: false
         });
       }
     }
@@ -261,13 +715,9 @@ function renderCharts(data) {
           x: {
             type: 'time',
             time: { unit: data.length > 60 ? 'month' : data.length > 14 ? 'week' : 'day', tooltipFormat: 'PP' },
-            grid: { color: '#2a2d3a' },
-            ticks: { color: '#71717a' }
+            grid: { color: '#2a2d3a' }, ticks: { color: '#71717a' }
           },
-          y: {
-            grid: { color: '#2a2d3a' },
-            ticks: { color: '#71717a' }
-          }
+          y: { grid: { color: '#2a2d3a' }, ticks: { color: '#71717a' } }
         },
         plugins: {
           legend: { labels: { color: '#e4e4e7', usePointStyle: true, padding: 16 } },
@@ -282,8 +732,6 @@ function computePrediction() {
   if (allData.length < 2) return {};
 
   const weights = allData.map(d => ({ date: new Date(d.date), weight: d.weight_kg, fat: d.body_fat_kg, muscle: d.skeletal_muscle_kg, metabolism: d.basic_metabolism_kcal }));
-
-  // Linear regression on weight
   const n = weights.length;
   const dayZero = weights[0].date.getTime();
   const xs = weights.map(w => (w.date.getTime() - dayZero) / 86400000);
@@ -294,45 +742,33 @@ function computePrediction() {
   const ssxy = xs.reduce((acc, x, i) => acc + (x - xMean) * (ys[i] - yMean), 0);
   const ssxx = xs.reduce((acc, x) => acc + (x - xMean) * (x - xMean), 0);
   const slope = ssxx !== 0 ? ssxy / ssxx : 0;
-  const intercept = yMean - slope * xMean;
-
-  // Rate per week
   const weeklyRate = slope * 7;
 
-  // Fat loss rate
   const fatWeights = weights.filter(w => w.fat != null);
   let fatSlope = 0;
   if (fatWeights.length >= 2) {
     const fxs = fatWeights.map(w => (w.date.getTime() - dayZero) / 86400000);
     const fys = fatWeights.map(w => w.fat);
-    const fxMean = fxs.reduce((a, b) => a + b, 0) / fxs.length;
-    const fyMean = fys.reduce((a, b) => a + b, 0) / fys.length;
-    const fssxy = fxs.reduce((acc, x, i) => acc + (x - fxMean) * (fys[i] - fyMean), 0);
-    const fssxx = fxs.reduce((acc, x) => acc + (x - fxMean) * (x - fxMean), 0);
-    fatSlope = fssxx !== 0 ? fssxy / fssxx : 0;
+    const fxM = fxs.reduce((a,b) => a+b,0)/fxs.length;
+    const fyM = fys.reduce((a,b) => a+b,0)/fys.length;
+    fatSlope = fxs.reduce((acc,x) => acc+(x-fxM)*(x-fxM),0) !== 0 ?
+      fxs.reduce((acc,x,i) => acc+(x-fxM)*(fys[i]-fyM),0) / fxs.reduce((acc,x) => acc+(x-fxM)*(x-fxM),0) : 0;
   }
-  const fatWeeklyRate = fatSlope * 7;
 
-  // Muscle change rate
   const muscleWeights = weights.filter(w => w.muscle != null);
   let muscleSlope = 0;
   if (muscleWeights.length >= 2) {
     const mxs = muscleWeights.map(w => (w.date.getTime() - dayZero) / 86400000);
     const mys = muscleWeights.map(w => w.muscle);
-    const mxMean = mxs.reduce((a, b) => a + b, 0) / mxs.length;
-    const myMean = mys.reduce((a, b) => a + b, 0) / mxs.length;
-    const mssxy = mxs.reduce((acc, x, i) => acc + (x - mxMean) * (mys[i] - myMean), 0);
-    const mssxx = mxs.reduce((acc, x) => acc + (x - mxMean) * (x - mxMean), 0);
-    muscleSlope = mssxx !== 0 ? mssxy / mssxx : 0;
+    const mxM = mxs.reduce((a,b) => a+b,0)/mxs.length;
+    const myM = mys.reduce((a,b) => a+b,0)/mys.length;
+    muscleSlope = mxs.reduce((acc,x) => acc+(x-mxM)*(x-mxM),0) !== 0 ?
+      mxs.reduce((acc,x,i) => acc+(x-mxM)*(mys[i]-myM),0) / mxs.reduce((acc,x) => acc+(x-mxM)*(x-mxM),0) : 0;
   }
-  const muscleWeeklyRate = muscleSlope * 7;
 
-  // Predict days to target
   const latest = weights[weights.length - 1];
   const kgToLose = latest.weight - TARGET_WEIGHT;
-  let daysToTarget = null;
-  let predictedDate = null;
-  let plateauDetected = false;
+  let daysToTarget = null, predictedDate = null, plateauDetected = false;
 
   if (slope < 0 && kgToLose > 0) {
     daysToTarget = Math.ceil(kgToLose / Math.abs(slope));
@@ -340,33 +776,23 @@ function computePrediction() {
     predictedDate = targetDate.toISOString().split('T')[0];
   }
 
-  // Plateau detection: if last 3+ readings have <0.5kg change
   if (n >= 3) {
     const last3 = ys.slice(-3);
-    const range = Math.max(...last3) - Math.min(...last3);
-    if (range < 0.5) plateauDetected = true;
+    if (Math.max(...last3) - Math.min(...last3) < 0.5) plateauDetected = true;
   }
 
-  // Metabolic trend
   const metabWeights = weights.filter(w => w.metabolism != null);
   let metabTrend = 'stable';
   if (metabWeights.length >= 2) {
-    const first = metabWeights[0].metabolism;
-    const last = metabWeights[metabWeights.length - 1].metabolism;
-    if (last - first > 20) metabTrend = 'increasing';
-    else if (first - last > 20) metabTrend = 'decreasing';
+    const diff = metabWeights[metabWeights.length - 1].metabolism - metabWeights[0].metabolism;
+    if (diff > 20) metabTrend = 'increasing';
+    else if (diff < -20) metabTrend = 'decreasing';
   }
 
   return {
-    weeklyRate: weeklyRate.toFixed(2),
-    fatWeeklyRate: fatWeeklyRate.toFixed(2),
-    muscleWeeklyRate: muscleWeeklyRate.toFixed(2),
-    daysToTarget,
-    predictedDate,
-    plateauDetected,
-    metabTrend,
-    currentWeight: latest.weight,
-    kgToLose: kgToLose.toFixed(1)
+    weeklyRate: weeklyRate.toFixed(2), fatWeeklyRate: (fatSlope * 7).toFixed(2),
+    muscleWeeklyRate: (muscleSlope * 7).toFixed(2), daysToTarget, predictedDate,
+    plateauDetected, metabTrend, currentWeight: latest.weight, kgToLose: kgToLose.toFixed(1)
   };
 }
 
@@ -381,16 +807,16 @@ function renderPredictions() {
 
   let plateauWarning = '';
   if (pred.plateauDetected) {
-    plateauWarning = '<div style="margin-top:16px;padding:12px;background:#f9731620;border:1px solid #f9731640;border-radius:8px;font-size:13px;color:#f97316">⚠️ <strong>Plateau Detected:</strong> Your last few weigh-ins show minimal change. This is common in weight loss journeys — consider varying exercise routine or reviewing caloric intake.</div>';
+    plateauWarning = '<div style="margin-top:16px;padding:12px;background:#f9731620;border:1px solid #f9731640;border-radius:8px;font-size:13px;color:#f97316">⚠️ <strong>Plateau Detected:</strong> Your last few weigh-ins show minimal change. Consider varying exercise routine or reviewing caloric intake.</div>';
   }
 
   let targetInfo = '';
   if (pred.predictedDate && pred.daysToTarget) {
     const months = Math.floor(pred.daysToTarget / 30);
     const weeks = Math.floor((pred.daysToTarget % 30) / 7);
-    targetInfo = `<div class="pred-item"><div class="pred-label">Predicted Target Date</div><div class="pred-value" style="color:var(--green)">${pred.predictedDate}</div><div class="pred-detail">~${months} months ${weeks} weeks from now (${pred.daysToTarget} days)</div></div>`;
+    targetInfo = `<div class="pred-item"><div class="pred-label">Predicted Target Date</div><div class="pred-value" style="color:var(--green)">${pred.predictedDate}</div><div class="pred-detail">~${months} months ${weeks} weeks (${pred.daysToTarget} days)</div></div>`;
   } else if (parseFloat(pred.weeklyRate) >= 0) {
-    targetInfo = `<div class="pred-item"><div class="pred-label">Prediction Status</div><div class="pred-value" style="color:var(--orange)">Trend Rising</div><div class="pred-detail">Current trajectory shows weight increasing. More data points needed for accurate prediction.</div></div>`;
+    targetInfo = `<div class="pred-item"><div class="pred-label">Prediction Status</div><div class="pred-value" style="color:var(--orange)">Trend Rising</div><div class="pred-detail">Current trajectory shows weight increasing. More data needed.</div></div>`;
   }
 
   card.innerHTML = `
@@ -414,11 +840,11 @@ function renderPredictions() {
       </div>
     </div>
     ${plateauWarning}
-    <div style="margin-top:16px;font-size:11px;color:var(--muted)">Predictions based on linear regression across ${allData.length} data points. Accuracy improves with more weigh-ins. Factor in body composition changes for a more complete picture.</div>
+    <div style="margin-top:16px;font-size:11px;color:var(--muted)">Predictions based on linear regression across ${allData.length} data points. Accuracy improves with more weigh-ins.</div>
   `;
 }
 
-// Period button handlers
+// ===== EVENT HANDLERS =====
 document.querySelectorAll('.period-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
@@ -427,6 +853,17 @@ document.querySelectorAll('.period-btn').forEach(btn => {
     renderAll();
   });
 });
+
+// Close modal on overlay click
+document.querySelectorAll('.modal-overlay').forEach(overlay => {
+  overlay.addEventListener('click', e => {
+    if (e.target === overlay) closeModal(overlay.id);
+  });
+});
+
+// Override mergeData to respect removals
+const origMergeData = mergeData;
+mergeData = mergeDataWithRemovals;
 
 // Load on init
 loadData();
